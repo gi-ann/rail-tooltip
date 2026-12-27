@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Rail Tooltip (MIT)</title>
+  <script src="https://cdn.tailwindcss.com/3.4.17"></script>
+  <script src="https://unpkg.com/lucide@0.460.0/dist/umd/lucide.min.js"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap');
+
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+      background-color: #fafafa;
+      color: #18181b;
+      margin: 0;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    code, pre, kbd, .font-mono {
+      font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+
+    /* Original zero-dependency tooltip surface */
+    .rail-tip {
+      --tip-duration: 220ms;
+      --tip-ease: cubic-bezier(0.16, 1, 0.3, 1);
+      position: absolute;
+      left: 56px;
+      top: 0;
+      height: 30px;
+      border-radius: 6px;
+      background-color: #18181b;
+      color: #fafafa;
+      pointer-events: none;
+      overflow: hidden;
+      opacity: 0;
+      z-index: 20;
+      will-change: transform, width, opacity;
+      transition:
+        transform var(--tip-duration) var(--tip-ease),
+        width var(--tip-duration) var(--tip-ease),
+        opacity 140ms ease;
+    }
+
+    .rail-tip[data-instant="true"] {
+      transition: opacity 140ms ease;
+    }
+
+    .rail-tip[data-open="true"] {
+      opacity: 1;
+    }
+
+    .rail-tip-slot {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      padding: 0 10px;
+      gap: 6px;
+      white-space: nowrap;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1;
+    }
+
+    .rail-tip-kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 18px;
+      height: 18px;
+      padding: 0 4px;
+      border-radius: 4px;
+      background-color: #27272a;
+      color: #a1a1aa;
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1;
+    }
+
+    .measure-node {
+      position: fixed;
+      top: -9999px;
+      left: -9999px;
+      visibility: hidden;
+      pointer-events: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 0 10px;
+      white-space: nowrap;
+      font-size: 12px;
+      font-weight: 500;
+      line-height: 1;
+    }
+
+    input[type="range"] {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 100%;
+      height: 4px;
+      background: #e4e4e7;
+      border-radius: 2px;
+      outline: none;
+    }
+
+    input[type="range"]::-webkit-slider-thumb {
+      -webkit-appearance: none;
+      appearance: none;
+      width: 14px;
+      height: 14px;
+      border-radius: 50%;
+      background: #18181b;
+      cursor: pointer;
+    }
+
+    input[type="range"]::-moz-range-thumb {
+      width: 14px;
+      height: 14px;
+      border: none;
+      border-radius: 50%;
+      background: #18181b;
+      cursor: pointer;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #d4d4d8;
+      border-radius: 3px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #a1a1aa;
+    }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Bar -->
+  <header class="w-full max-w-4xl mx-auto px-4 sm:px-6 pt-5 pb-4 flex items-center justify-between gap-4">
+    <div class="flex items-center gap-4 min-w-0">
+      <h1 class="text-sm font-semibold text-zinc-900 truncate">Rail Tooltip</h1>
+      <div class="inline-flex items-center p-0.5 rounded-lg bg-zinc-200/70" role="tablist" aria-label="Tampilan">
+        <button
+          id="tab-preview"
+          role="tab"
+          aria-selected="true"
+          class="px-3 py-1.5 text-xs font-medium rounded-md bg-white text-zinc-900 transition-colors"
+        >
+          Pratinjau
+        </button>
+        <button
+          id="tab-code"
+          role="tab"
+          aria-selected="false"
+          class="px-3 py-1.5 text-xs font-medium rounded-md text-zinc-600 hover:text-zinc-900 transition-colors"
+        >
+          Kode React
+        </button>
+      </div>
+    </div>
+
+    <button
+      id="copy-btn"
+      type="button"
+      class="px-3 py-1.5 text-xs font-medium rounded-md bg-zinc-900 text-white hover:bg-zinc-800 active:bg-zinc-950 transition-colors shrink-0"
+    >
+      Salin kode
+    </button>
+  </header>
+
+  <!-- Main Content -->
+  <main class="flex-1 w-full max-w-4xl mx-auto px-4 sm:px-6 pb-8">
+
+    <!-- Preview Panel -->
+    <section id="panel-preview" class="grid grid-cols-1 md:grid-cols-12 gap-6">
+
+      <!-- Interactive Workspace Stage -->
+      <div class="md:col-span-7 bg-white rounded-xl p-4 sm:p-5 flex gap-4 min-h-[360px] border border-zinc-200/80">
+
+        <!-- Vertical Icon Rail -->
+        <div id="rail-container" class="relative flex flex-col items-center py-1.5 px-1.5 bg-zinc-100 rounded-lg self-start">
+          <div id="rail-buttons" class="flex flex-col gap-1" role="toolbar" aria-label="Navigasi utama" aria-orientation="vertical">
+            <!-- Buttons injected by JS -->
+          </div>
+
+          <!-- Shared floating tooltip -->
+          <div id="rail-tip" class="rail-tip" role="tooltip" data-open="false" data-instant="true" aria-hidden="true"></div>
+        </div>
+
+        <!-- Active View Surface -->
+        <div class="flex-1 flex flex-col justify-between bg-zinc-50 rounded-lg p-5 min-w-0">
+          <div>
+            <div class="flex items-center justify-between gap-2">
+              <h2 id="active-title" class="text-base font-semibold text-zinc-900">Kotak masuk</h2>
+              <kbd id="active-kbd" class="inline-flex items-center justify-center min-w-[22px] h-[22px] px-1.5 rounded bg-zinc-200/80 text-zinc-700 text-xs font-medium">I</kbd>
+            </div>
+            <p class="mt-2 text-xs text-zinc-500">Arahkan kursor atau gunakan tombol panah pada bilah ikon di kiri.</p>
+          </div>
+
+          <div class="pt-4 mt-6 border-t border-zinc-200/70 flex items-center justify-between text-xs text-zinc-500">
+            <span>Status</span>
+            <span id="state-readout" class="font-mono text-zinc-900">idle</span>
+          </div>
+        </div>
+      </div>
+
+      <!-- Controls -->
+      <div class="md:col-span-5 bg-white rounded-xl p-5 border border-zinc-200/80 flex flex-col justify-between">
+        <div class="space-y-5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-sm font-semibold text-zinc-900">Parameter</h2>
+            <button
+              id="reset-btn"
+              type="button"
+              class="text-xs font-medium text-zinc-500 hover:text-zinc-900 transition-colors"
+            >
+              Reset default
+            </button>
+          </div>
+
+          <div class="space-y-4">
+            <div>
+              <div class="flex items-center justify-between text-xs mb-2">
+                <label for="input-open-delay" class="font-mono text-zinc-700">openDelay</label>
+                <span id="val-open-delay" class="font-mono text-zinc-900">280 ms</span>
+              </div>
+              <input id="input-open-delay" type="range" min="0" max="800" step="20" value="280" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between text-xs mb-2">
+                <label for="input-grace" class="font-mono text-zinc-700">gracePeriod</label>
+                <span id="val-grace" class="font-mono text-zinc-900">350 ms</span>
+              </div>
+              <input id="input-grace" type="range" min="0" max="1000" step="50" value="350" />
+            </div>
+
+            <div>
+              <div class="flex items-center justify-between text-xs mb-2">
+                <label for="input-duration" class="font-mono text-zinc-700">duration</label>
+                <span id="val-duration" class="font-mono text-zinc-900">220 ms</span>
+              </div>
+              <input id="input-duration" type="range" min="100" max="400" step="10" value="220" />
+            </div>
+          </div>
+        </div>
+
+        <div class="pt-5 mt-6 border-t border-zinc-200/70 space-y-2 text-xs">
+          <div class="flex items-center justify-between">
+            <span class="text-zinc-500">Arah perpindahan</span>
+            <span id="dir-readout" class="font-mono text-zinc-900">0</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-zinc-500">Dependensi</span>
+            <span class="font-mono text-zinc-900">0 (React + CSS)</span>
+          </div>
+          <div class="flex items-center justify-between">
+            <span class="text-zinc-500">Lisensi</span>
+            <span class="font-mono text-zinc-900">MIT</span>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+    <!-- React Code Panel -->
+    <section id="panel-code" class="hidden">
+      <div class="bg-white rounded-xl border border-zinc-200/80 overflow-hidden">
+        <div class="px-4 py-2.5 bg-zinc-50 border-b border-zinc-200/80 flex items-center justify-between">
+          <span class="font-mono text-xs text-zinc-600">RailTooltip.tsx</span>
+          <span class="font-mono text-xs text-zinc-500">MIT License</span>
+        </div>
+        <pre class="p-4 sm:p-5 overflow-x-auto text-xs leading-relaxed text-zinc-800 bg-white"><code id="code-block"></code></pre>
+      </div>
+    </section>
+
+  </main>
+
+  <!-- Hidden measurement node -->
+  <div id="measure-node" class="measure-node" aria-hidden="true"></div>
+
+  <script>
+    const ITEMS = [
+      { id: 'inbox', label: 'Kotak masuk', shortcut: 'I', icon: 'inbox' },
+      { id: 'search', label: 'Pencarian', shortcut: '/', icon: 'search' },
+      { id: 'projects', label: 'Proyek', shortcut: 'P', icon: 'folder' },
+      { id: 'calendar', label: 'Kalender', shortcut: 'C', icon: 'calendar' },
+      { id: 'files', label: 'Berkas', shortcut: 'F', icon: 'file-text' },
+      { id: 'settings', label: 'Pengaturan', shortcut: ',', icon: 'settings' },
+    ];
+
+    const config = {
+      openDelay: 280,
+      gracePeriod: 350,
+      duration: 220,
+    };
+
+    let activeId = ITEMS[0].id;
+    let hoveredIndex = -1;
+    let currentIndex = -1;
+    let isOpen = false;
+    let inGrace = false;
+    let openTimer = null;
+    let graceTimer = null;
+
+    const railContainer = document.getElementById('rail-container');
+    const railButtonsEl = document.getElementById('rail-buttons');
+    const railTip = document.getElementById('rail-tip');
+    const measureNode = document.getElementById('measure-node');
+    const activeTitle = document.getElementById('active-title');
+    const activeKbd = document.getElementById('active-kbd');
+    const stateReadout = document.getElementById('state-readout');
+    const dirReadout = document.getElementById('dir-readout');
+    const codeBlock = document.getElementById('code-block');
+
+    const tabPreview = document.getElementById('tab-preview');
+    const tabCode = document.getElementById('tab-code');
+    const panelPreview = document.getElementById('panel-preview');
+    const panelCode = document.getElementById('panel-code');
+    const copyBtn = document.getElementById('copy-btn');
+    const resetBtn = document.getElementById('reset-btn');
+
+    const inputOpenDelay = document.getElementById('input-open-delay');
+    const inputGrace = document.getElementById('input-grace');
+    const inputDuration = document.getElementById('input-duration');
+
+    const valOpenDelay = document.getElementById('val-open-delay');
+    const valGrace = document.getElementById('val-grace');
+    const valDuration = document.getElementById('val-duration');
+
+    function measureItemWidth(item) {
+      measureNode.innerHTML = '';
+      const label = document.createElement('span');
+      label.textContent = item.label;
+      const kbd = document.createElement('kbd');
+      kbd.className = 'rail-tip-kbd';
+      kbd.textContent = item.shortcut;
+      measureNode.appendChild(label);
+      measureNode.appendChild(kbd);
+      return Math.ceil(measureNode.getBoundingClientRect().width);
+    }
+
+    function getTargetY(index) {
+      const btn = railButtonsEl.children[index];
+      if (!btn) return 0;
+      const railRect = railContainer.getBoundingClientRect();
+      const btnRect = btn.getBoundingClientRect();
+      return Math.round(btnRect.top - railRect.top + (btnRect.height - 30) / 2);
+    }
+
+    function createSlot(item) {
+      const slot = document.createElement('span');
+      slot.className = 'rail-tip-slot';
+      const text = document.createElement('span');
+      text.textContent = item.label;
+      const kbd = document.createElement('kbd');
+      kbd.className = 'rail-tip-kbd';
+      kbd.textContent = item.shortcut;
+      slot.appendChild(text);
+      slot.appendChild(kbd);
+      return slot;
+    }
+
+    function swapSlot(item, direction) {
+      const prevSlots = Array.from(railTip.querySelectorAll('.rail-tip-slot'));
+      const slotDuration = Math.max(120, Math.round(config.duration * 0.82));
+      const easing = 'cubic-bezier(0.16, 1, 0.3, 1)';
+
+      // Animate outgoing slot out cleanly via clip-mask slide (no blur)
+      prevSlots.forEach((oldSlot) => {
+        if (direction === 0 || !oldSlot.animate) {
+          oldSlot.remove();
+          return;
+        }
+        const outAnim = oldSlot.animate(
+          [
+            { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+            { transform: `translate3d(0, ${-6 * direction}px, 0)`, opacity: 0 },
+          ],
+          { duration: slotDuration, easing, fill: 'forwards' }
+        );
+        outAnim.onfinish = () => oldSlot.remove();
+      });
+
+      const nextSlot = createSlot(item);
+      railTip.appendChild(nextSlot);
+
+      if (direction !== 0 && nextSlot.animate) {
+        nextSlot.animate(
+          [
+            { transform: `translate3d(0, ${6 * direction}px, 0)`, opacity: 0 },
+            { transform: 'translate3d(0, 0, 0)', opacity: 1 },
+          ],
+          { duration: slotDuration, easing }
+        );
+      }
+    }
+
+    function revealAt(index, wasAlreadyOpen) {
+      const item = ITEMS[index];
+      const y = getTargetY(index);
+      const width = measureItemWidth(item);
+      const direction = wasAlreadyOpen && currentIndex !== -1 && currentIndex !== index
+        ? (index > currentIndex ? 1 : -1)
+        : 0;
+
+      dirReadout.textContent = direction > 0 ? '+1' : direction < 0 ? '-1' : '0';
+      railTip.style.setProperty('--tip-duration', `${config.duration}ms`);
+
+      if (!wasAlreadyOpen) {
+        // Position instantly before fading in with a subtle horizontal nudge
+        railTip.dataset.instant = 'true';
+        railTip.style.width = `${width}px`;
+        railTip.style.transform = `translate3d(-4px, ${y}px, 0)`;
+        swapSlot(item, 0);
+
+        // Force style flush so cold-open nudge animates cleanly
+        railTip.getBoundingClientRect();
+        railTip.dataset.instant = 'false';
+        railTip.style.transform = `translate3d(0, ${y}px, 0)`;
+        railTip.dataset.open = 'true';
+      } else if (currentIndex !== index) {
+        railTip.dataset.instant = 'false';
+        railTip.style.width = `${width}px`;
+        railTip.style.transform = `translate3d(0, ${y}px, 0)`;
+        swapSlot(item, direction);
+      }
+
+      isOpen = true;
+      currentIndex = index;
+      railTip.setAttribute('aria-hidden', 'false');
+      stateReadout.textContent = wasAlreadyOpen
+        ? 'tracking'
+        : (inGrace ? 'instant (grace)' : 'open');
+    }
+
+    function handleEnter(index) {
+      hoveredIndex = index;
+      if (openTimer) {
+        clearTimeout(openTimer);
+        openTimer = null;
+      }
+      if (graceTimer) {
+        clearTimeout(graceTimer);
+        graceTimer = null;
+      }
+
+      if (isOpen) {
+        revealAt(index, true);
+      } else if (inGrace || config.openDelay === 0) {
+        revealAt(index, false);
+      } else {
+        stateReadout.textContent = `waiting (${config.openDelay} ms)`;
+        openTimer = setTimeout(() => {
+          openTimer = null;
+          if (hoveredIndex === index) {
+            revealAt(index, false);
+          }
+        }, config.openDelay);
+      }
+    }
+
+    function handleLeave() {
+      hoveredIndex = -1;
+      if (openTimer) {
+        clearTimeout(openTimer);
+        openTimer = null;
+      }
+
+      if (isOpen) {
+        isOpen = false;
+        railTip.dataset.open = 'false';
+        railTip.setAttribute('aria-hidden', 'true');
+
+        if (config.gracePeriod > 0) {
+          inGrace = true;
+          stateReadout.textContent = `grace (${config.gracePeriod} ms)`;
+          graceTimer = setTimeout(() => {
+            graceTimer = null;
+            inGrace = false;
+            if (!isOpen) {
+              stateReadout.textContent = 'idle';
+            }
+          }, config.gracePeriod);
+        } else {
+          inGrace = false;
+          stateReadout.textContent = 'idle';
+        }
+      } else if (!inGrace) {
+        stateReadout.textContent = 'idle';
+      }
+    }
+
+    function selectItem(id) {
+      activeId = id;
+      const item = ITEMS.find((x) => x.id === id);
+      if (item) {
+        activeTitle.textContent = item.label;
+        activeKbd.textContent = item.shortcut;
+      }
+      Array.from(railButtonsEl.children).forEach((btn) => {
+        const isActive = btn.dataset.id === activeId;
+        btn.className = [
+          'w-9 h-9 rounded-md flex items-center justify-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-zinc-900',
+          isActive
+            ? 'bg-zinc-900 text-white'
+            : 'text-zinc-600 hover:bg-zinc-200/80 hover:text-zinc-900'
+        ].join(' ');
+      });
+    }
+
+    function renderRail() {
+      railButtonsEl.innerHTML = '';
+      ITEMS.forEach((item, index) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.dataset.index = String(index);
+        btn.dataset.id = item.id;
+        btn.setAttribute('aria-label', item.label);
+        const isActive = item.id === activeId;
+        btn.className = [
+          'w-9 h-9 rounded-md flex items-center justify-center transition-colors outline-none focus-visible:ring-2 focus-visible:ring-zinc-900',
+          isActive
+            ? 'bg-zinc-900 text-white'
+            : 'text-zinc-600 hover:bg-zinc-200/80 hover:text-zinc-900'
+        ].join(' ');
+
+        const iconEl = document.createElement('i');
+        iconEl.setAttribute('data-lucide', item.icon);
+        iconEl.className = 'w-4 h-4';
+        btn.appendChild(iconEl);
+
+        btn.addEventListener('pointerenter', () => handleEnter(index));
+        btn.addEventListener('focus', () => handleEnter(index));
+        btn.addEventListener('click', () => selectItem(item.id));
+        btn.addEventListener('keydown', (e) => {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault();
+            railButtonsEl.children[(index + 1) % ITEMS.length].focus();
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault();
+            railButtonsEl.children[(index - 1 + ITEMS.length) % ITEMS.length].focus();
+          }
+        });
+
+        railButtonsEl.appendChild(btn);
+      });
+
+      if (window.lucide) {
+        window.lucide.createIcons();
+      }
+    }
+
+    railContainer.addEventListener('pointerleave', handleLeave);
+    railContainer.addEventListener('focusout', (e) => {
+      if (!railContainer.contains(e.relatedTarget)) {
+        handleLeave();
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const key = e.key.toUpperCase();
+      const matched = ITEMS.find((item) => item.shortcut.toUpperCase() === key);
+      if (matched) {
+        e.preventDefault();
+        selectItem(matched.id);
+      }
+    });
+
+    function buildReactCode() {
+      return `/**
+ * RailTooltip.tsx
+ * Zero-dependency shared tooltip for vertical icon rails.
+ *
+ * MIT License
+ * Copyright (c) 2026
+ *
+ * Permission is hereby granted, free of charge, to any person obtaining a copy
+ * of this software and associated documentation files (the "Software"), to deal
+ * in the Software without restriction, including without limitation the rights
+ * to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+ * copies of the Software, and to permit persons to whom the Software is
+ * furnished to do so, subject to the following conditions:
+ *
+ * The above copyright notice and this permission notice shall be included in all
+ * copies or substantial portions of the Software.
+ *
+ * THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+ * IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+ * FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+ * AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+ * LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+ * OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+ * SOFTWARE.
+ */
+
+import React, { useCallback, useEffect, useRef, useState } from "react";
+
+export interface RailAction {
+  id: string;
+  label: string;
+  shortcut?: string;
+  icon: React.ReactNode;
+}
+
+export interface RailTooltipProps {
+  items: RailAction[];
+  activeId: string;
+  onSelect: (id: string) => void;
+  openDelay?: number;
+  gracePeriod?: number;
+  duration?: number;
+}
+
+const EASE_OUT_EXPO = "cubic-bezier(0.16, 1, 0.3, 1)";
+const TOOLTIP_HEIGHT = 30;
+
+export function RailTooltip({
+  items,
+  activeId,
+  onSelect,
+  openDelay = ${config.openDelay},
+  gracePeriod = ${config.gracePeriod},
+  duration = ${config.duration},
+}: RailTooltipProps) {
+  const railRef = useRef<HTMLDivElement>(null);
+  const btnRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const measureRef = useRef<HTMLSpanElement>(null);
+  const tipRef = useRef<HTMLDivElement>(null);
+
+  const openTimer = useRef<number | null>(null);
+  const graceTimer = useRef<number | null>(null);
+  const hoveredRef = useRef<number>(-1);
+  const inGraceRef = useRef(false);
+  const isOpenRef = useRef(false);
+  const lastIndexRef = useRef<number>(-1);
+
+  const [visible, setVisible] = useState(false);
+  const [instant, setInstant] = useState(true);
+  const [box, setBox] = useState({ y: 0, width: 0 });
+  const [slot, setSlot] = useState<{ item: RailAction; dir: number; seq: number } | null>(null);
+  const [exiting, setExiting] = useState<{ item: RailAction; dir: number; seq: number } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (openTimer.current) window.clearTimeout(openTimer.current);
+      if (graceTimer.current) window.clearTimeout(graceTimer.current);
+    };
+  }, []);
+
+  const measureWidth = useCallback((item: RailAction) => {
+    const el = measureRef.current;
+    if (!el) return 0;
+    el.textContent = "";
+
+    const text = document.createElement("span");
+    text.textContent = item.label;
+    el.appendChild(text);
+
+    if (item.shortcut) {
+      const kbd = document.createElement("kbd");
+      kbd.className = "inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded text-[11px] font-mono";
+      kbd.textContent = item.shortcut;
+      el.appendChild(kbd);
+    }
+
+    return Math.ceil(el.getBoundingClientRect().width);
+  }, []);
+
+  const revealAt = useCallback((index: number, wasOpen: boolean) => {
+    const rail = railRef.current;
+    const btn = btnRefs.current[index];
+    const item = items[index];
+    if (!rail || !btn || !item) return;
+
+    const railRect = rail.getBoundingClientRect();
+    const btnRect = btn.getBoundingClientRect();
+    const y = Math.round(btnRect.top - railRect.top + (btnRect.height - TOOLTIP_HEIGHT) / 2);
+    const width = measureWidth(item);
+
+    const prevIndex = lastIndexRef.current;
+    const dir = wasOpen && prevIndex !== -1 && prevIndex !== index
+      ? (index > prevIndex ? 1 : -1)
+      : 0;
+
+    if (!wasOpen) {
+      setInstant(true);
+      setBox({ y, width });
+      setExiting(null);
+      setSlot((prev) => ({ item, dir: 0, seq: (prev?.seq ?? 0) + 1 }));
+      requestAnimationFrame(() => {
+        setInstant(false);
+        setVisible(true);
+      });
+    } else if (prevIndex !== index) {
+      setInstant(false);
+      setBox({ y, width });
+      setSlot((prev) => {
+        if (prev) setExiting({ item: prev.item, dir, seq: prev.seq });
+        return { item, dir, seq: (prev?.seq ?? 0) + 1 };
+      });
+    }
+
+    isOpenRef.current = true;
+    lastIndexRef.current = index;
+  }, [items, measureWidth]);
+
+  useEffect(() => {
+    if (!exiting) return;
+    const id = window.setTimeout(() => setExiting(null), duration);
+    return () => window.clearTimeout(id);
+  }, [exiting, duration]);
+
+  const handleEnter = (index: number) => {
+    hoveredRef.current = index;
+    if (openTimer.current) window.clearTimeout(openTimer.current);
+    if (graceTimer.current) window.clearTimeout(graceTimer.current);
+
+    if (isOpenRef.current) {
+      revealAt(index, true);
+      return;
+    }
+
+    if (inGraceRef.current || openDelay === 0) {
+      revealAt(index, false);
+      return;
+    }
+
+    openTimer.current = window.setTimeout(() => {
+      if (hoveredRef.current === index) {
+        revealAt(index, false);
+      }
+    }, openDelay);
+  };
+
+  const handleLeave = () => {
+    hoveredRef.current = -1;
+    if (openTimer.current) window.clearTimeout(openTimer.current);
+
+    if (isOpenRef.current) {
+      isOpenRef.current = false;
+      setVisible(false);
+
+      if (gracePeriod > 0) {
+        inGraceRef.current = true;
+        graceTimer.current = window.setTimeout(() => {
+          inGraceRef.current = false;
+        }, gracePeriod);
+      }
+    }
+  };
+
+  const slotDuration = Math.max(120, Math.round(duration * 0.82));
+
+  return (
+    <div
+      ref={railRef}
+      onPointerLeave={handleLeave}
+      onBlur={(e) => {
+        if (!railRef.current?.contains(e.relatedTarget as Node)) {
+          handleLeave();
+        }
+      }}
+      className="relative flex flex-col gap-1 p-1.5 rounded-lg bg-zinc-100 w-fit"
+    >
+      {items.map((item, index) => {
+        const isActive = item.id === activeId;
+        return (
+          <button
+            key={item.id}
+            ref={(el) => { btnRefs.current[index] = el; }}
+            type="button"
+            aria-label={item.label}
+            onPointerEnter={() => handleEnter(index)}
+            onFocus={() => handleEnter(index)}
+            onClick={() => onSelect(item.id)}
+            className={
+              isActive
+                ? "w-9 h-9 rounded-md flex items-center justify-center bg-zinc-900 text-white outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+                : "w-9 h-9 rounded-md flex items-center justify-center text-zinc-600 hover:bg-zinc-200/80 hover:text-zinc-900 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-zinc-900"
+            }
+          >
+            {item.icon}
+          </button>
+        );
+      })}
+
+      {/* Off-screen width probe */}
+      <span
+        ref={measureRef}
+        aria-hidden="true"
+        className="fixed -top-[9999px] -left-[9999px] invisible inline-flex items-center gap-1.5 px-2.5 whitespace-nowrap text-xs font-medium"
+      />
+
+      {/* Shared floating tooltip surface */}
+      <div
+        ref={tipRef}
+        role="tooltip"
+        aria-hidden={!visible}
+        style={{
+          height: TOOLTIP_HEIGHT,
+          width: box.width,
+          transform: \`translate3d(\${visible ? 0 : -4}px, \${box.y}px, 0)\`,
+          opacity: visible ? 1 : 0,
+          transition: instant
+            ? "opacity 140ms ease"
+            : \`transform \${duration}ms \${EASE_OUT_EXPO}, width \${duration}ms \${EASE_OUT_EXPO}, opacity 140ms ease\`,
+        }}
+        className="absolute left-14 top-0 rounded-md bg-zinc-900 text-zinc-50 overflow-hidden pointer-events-none z-20"
+      >
+        {exiting && (
+          <SlotLabel
+            key={\`exit-\${exiting.seq}\`}
+            item={exiting.item}
+            fromY={0}
+            toY={-6 * exiting.dir}
+            fromOpacity={1}
+            toOpacity={0}
+            duration={slotDuration}
+          />
+        )}
+        {slot && (
+          <SlotLabel
+            key={\`enter-\${slot.seq}\`}
+            item={slot.item}
+            fromY={6 * slot.dir}
+            toY={0}
+            fromOpacity={slot.dir === 0 ? 1 : 0}
+            toOpacity={1}
+            duration={slotDuration}
+          />
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SlotLabel({
+  item,
+  fromY,
+  toY,
+  fromOpacity,
+  toOpacity,
+  duration,
+}: {
+  item: RailAction;
+  fromY: number;
+  toY: number;
+  fromOpacity: number;
+  toOpacity: number;
+  duration: number;
+}) {
+  const ref = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || !el.animate || (fromY === toY && fromOpacity === toOpacity)) return;
+    el.animate(
+      [
+        { transform: \`translate3d(0, \${fromY}px, 0)\`, opacity: fromOpacity },
+        { transform: \`translate3d(0, \${toY}px, 0)\`, opacity: toOpacity },
+      ],
+      { duration, easing: EASE_OUT_EXPO, fill: "forwards" }
+    );
+  }, [fromY, toY, fromOpacity, toOpacity, duration]);
+
+  return (
+    <span
+      ref={ref}
+      className="absolute inset-0 flex items-center gap-1.5 px-2.5 whitespace-nowrap text-xs font-medium leading-none"
+    >
+      <span>{item.label}</span>
+      {item.shortcut && (
+        <kbd className="inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded bg-zinc-800 text-zinc-400 text-[11px] font-mono">
+          {item.shortcut}
+        </kbd>
+      )}
+    </span>
+  );
+}`;
+    }
+
+    function updateCodeBlock() {
+      codeBlock.textContent = buildReactCode();
+    }
+
+    function setTab(tab) {
+      const isPreview = tab === 'preview';
+      tabPreview.setAttribute('aria-selected', String(isPreview));
+      tabCode.setAttribute('aria-selected', String(!isPreview));
+
+      tabPreview.className = isPreview
+        ? 'px-3 py-1.5 text-xs font-medium rounded-md bg-white text-zinc-900 transition-colors'
+        : 'px-3 py-1.5 text-xs font-medium rounded-md text-zinc-600 hover:text-zinc-900 transition-colors';
+
+      tabCode.className = !isPreview
+        ? 'px-3 py-1.5 text-xs font-medium rounded-md bg-white text-zinc-900 transition-colors'
+        : 'px-3 py-1.5 text-xs font-medium rounded-md text-zinc-600 hover:text-zinc-900 transition-colors';
+
+      panelPreview.classList.toggle('hidden', !isPreview);
+      panelCode.classList.toggle('hidden', isPreview);
+    }
+
+    tabPreview.addEventListener('click', () => setTab('preview'));
+    tabCode.addEventListener('click', () => setTab('code'));
+
+    copyBtn.addEventListener('click', () => {
+      const code = buildReactCode();
+      const onSuccess = () => {
+        copyBtn.textContent = 'Tersalin';
+        setTimeout(() => {
+          copyBtn.textContent = 'Salin kode';
+        }, 1500);
+      };
+
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(code).then(onSuccess).catch(() => {
+          fallbackCopy(code, onSuccess);
+        });
+      } else {
+        fallbackCopy(code, onSuccess);
+      }
+    });
+
+    function fallbackCopy(text, cb) {
+      const ta = document.createElement('textarea');
+      ta.value = text;
+      ta.style.position = 'fixed';
+      ta.style.left = '-9999px';
+      document.body.appendChild(ta);
+      ta.select();
+      try {
+        document.execCommand('copy');
+        cb();
+      } catch (err) {
+        copyBtn.textContent = 'Gagal menyalin';
+        setTimeout(() => {
+          copyBtn.textContent = 'Salin kode';
+        }, 1500);
+      }
+      document.body.removeChild(ta);
+    }
+
+    inputOpenDelay.addEventListener('input', (e) => {
+      config.openDelay = Number(e.target.value);
+      valOpenDelay.textContent = `${config.openDelay} ms`;
+      updateCodeBlock();
+    });
+
+    inputGrace.addEventListener('input', (e) => {
+      config.gracePeriod = Number(e.target.value);
+      valGrace.textContent = `${config.gracePeriod} ms`;
+      updateCodeBlock();
+    });
+
+    inputDuration.addEventListener('input', (e) => {
+      config.duration = Number(e.target.value);
+      valDuration.textContent = `${config.duration} ms`;
+      updateCodeBlock();
+    });
+
+    resetBtn.addEventListener('click', () => {
+      config.openDelay = 280;
+      config.gracePeriod = 350;
+      config.duration = 220;
+
+      inputOpenDelay.value = '280';
+      inputGrace.value = '350';
+      inputDuration.value = '220';
+
+      valOpenDelay.textContent = '280 ms';
+      valGrace.textContent = '350 ms';
+      valDuration.textContent = '220 ms';
+      updateCodeBlock();
+    });
+
+    renderRail();
+    updateCodeBlock();
+  </script>
+</body>
+</html>
